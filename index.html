@@ -1,0 +1,676 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="theme-color" content="#14231c">
+<meta name="description" content="手機射飛鏢遊戲：防呆版與沒防呆版可即時切換。拖曳瞄準確認射出，或點哪射哪。">
+<title>射飛鏢 Darts｜防呆版 × 沒防呆版</title>
+<style>
+  :root{
+    --bg:#14231c; --bg2:#0d1812; --panel:#1d3227; --panel2:#24402f;
+    --ink:#f5eedd; --muted:#b9c4b2; --accent:#e8b64c; --red:#d64541;
+    --green:#3fae6a; --line:rgba(245,238,221,.16);
+    --safe-t:env(safe-area-inset-top,0px); --safe-b:env(safe-area-inset-bottom,0px);
+  }
+  *{box-sizing:border-box; -webkit-tap-highlight-color:transparent;}
+  html,body{height:100%; margin:0; overscroll-behavior:none;}
+  body{
+    font-family:system-ui,-apple-system,"PingFang TC","Microsoft JhengHei","Noto Sans TC",sans-serif;
+    background:radial-gradient(120% 90% at 50% 0%, #234434 0%, var(--bg) 55%, var(--bg2) 100%);
+    color:var(--ink); display:flex; flex-direction:column;
+    height:100dvh; padding:calc(8px + var(--safe-t)) 12px calc(10px + var(--safe-b));
+    user-select:none; -webkit-user-select:none; touch-action:manipulation;
+  }
+  header{display:flex; align-items:center; justify-content:space-between; gap:8px;}
+  h1{font-size:22px; margin:0; letter-spacing:.04em; white-space:nowrap;}
+  h1 .en{color:var(--accent); font-size:15px; letter-spacing:.18em; margin-left:6px;}
+  .icon-btn{
+    background:var(--panel); color:var(--ink); border:1px solid var(--line);
+    border-radius:12px; min-width:44px; min-height:44px; font-size:19px; cursor:pointer;
+  }
+  .head-right{display:flex; align-items:center; gap:8px;}
+  #best{font-size:13px; color:var(--muted); white-space:nowrap;}
+  #best b{color:var(--accent); font-size:16px;}
+
+  /* ── 版本切換 ─────────────────────────────── */
+  .mode-switch{
+    display:grid; grid-template-columns:1fr 1fr; gap:6px; margin-top:10px;
+    background:rgba(0,0,0,.35); border:1px solid var(--line); border-radius:16px; padding:6px;
+  }
+  .mode-btn{
+    border:0; border-radius:12px; padding:11px 6px; cursor:pointer;
+    background:transparent; color:var(--muted); font:inherit; font-weight:700; font-size:17px;
+    min-height:52px; line-height:1.15;
+  }
+  .mode-btn small{display:block; font-size:11.5px; font-weight:500; opacity:.85; margin-top:2px;}
+  .mode-btn[aria-pressed="true"]{background:var(--accent); color:#241a05; box-shadow:0 3px 12px rgba(232,182,76,.35);}
+  .mode-btn.raw[aria-pressed="true"]{background:var(--red); color:#fff; box-shadow:0 3px 12px rgba(214,69,65,.4);}
+  #modeDesc{margin:7px 2px 0; font-size:13.5px; color:var(--muted); text-align:center; min-height:18px;}
+  #modeDesc b{color:var(--ink);}
+
+  /* ── 計分列 ─────────────────────────────── */
+  .scorebar{
+    display:grid; grid-template-columns:1fr 1.3fr 1fr; gap:6px; margin-top:9px; text-align:center;
+  }
+  .stat{background:var(--panel); border:1px solid var(--line); border-radius:14px; padding:6px 4px 7px;}
+  .stat .k{font-size:11.5px; color:var(--muted); letter-spacing:.12em;}
+  .stat .v{font-size:24px; font-weight:800; line-height:1.15; font-variant-numeric:tabular-nums;}
+  #dartsLeft{font-size:15px; letter-spacing:2px; padding-top:5px; word-break:break-all;}
+  #lastHit{color:var(--accent);}
+
+  /* ── 鏢靶 ─────────────────────────────── */
+  #boardWrap{flex:1 1 auto; min-height:0; display:flex; align-items:center; justify-content:center; position:relative; padding:6px 0 2px;}
+  #board{
+    height:100%; max-width:96vw; aspect-ratio:1/1; touch-action:none; cursor:crosshair;
+    filter:drop-shadow(0 14px 28px rgba(0,0,0,.55));
+  }
+  @media (max-aspect-ratio:1/1){ #board{width:96vw; height:auto; max-height:100%;} }
+  #popup{
+    position:absolute; left:50%; top:16%; transform:translate(-50%,0) scale(.8);
+    font-size:40px; font-weight:900; color:var(--accent); pointer-events:none; opacity:0;
+    text-shadow:0 3px 0 rgba(0,0,0,.55), 0 8px 22px rgba(0,0,0,.6); white-space:nowrap; z-index:5;
+  }
+  #popup.show{animation:pop 1.15s ease-out forwards;}
+  @keyframes pop{
+    0%{opacity:0; transform:translate(-50%,14px) scale(.7);}
+    18%{opacity:1; transform:translate(-50%,0) scale(1.12);}
+    32%{transform:translate(-50%,0) scale(1);}
+    78%{opacity:1;} 100%{opacity:0; transform:translate(-50%,-22px) scale(1);}
+  }
+  #resumeBar{
+    display:none; margin-top:8px; background:#2c4a34; border:1px solid var(--green);
+    border-radius:12px; padding:8px 12px; font-size:14px; align-items:center; gap:10px;
+  }
+  #resumeBar.show{display:flex;}
+  #resumeBar button{margin-left:auto;}
+
+  /* ── 控制區 ─────────────────────────────── */
+  #hint{text-align:center; font-size:14.5px; color:var(--muted); margin:4px 0 8px; min-height:20px;}
+  #hint b{color:var(--accent);}
+  .controls{display:flex; gap:8px; align-items:stretch;}
+  button.act{
+    font:inherit; font-weight:700; border-radius:16px; cursor:pointer;
+    border:1px solid var(--line); background:var(--panel2); color:var(--ink);
+    min-height:56px; padding:8px 10px; font-size:16px; flex:1;
+  }
+  button.act:active{transform:scale(.97);}
+  button.act:disabled{opacity:.38; cursor:not-allowed; transform:none;}
+  #throwBtn{
+    flex:1.7; background:linear-gradient(180deg,#f0c35e,#dfa62e); color:#241a05; border:0;
+    font-size:23px; font-weight:900; letter-spacing:.14em; min-height:64px;
+    box-shadow:0 6px 18px rgba(232,182,76,.35);
+  }
+  #throwBtn:disabled{box-shadow:none;}
+  .sub-controls{display:flex; gap:8px; margin-top:8px;}
+  .sub-controls button{
+    flex:1; font:inherit; font-size:14.5px; font-weight:600; min-height:46px;
+    border-radius:13px; border:1px solid var(--line); background:transparent; color:var(--muted); cursor:pointer;
+  }
+  .sub-controls button:active{background:var(--panel);}
+  /* 沒防呆：按鈕縮小、介面更「裸」 */
+  body.raw .controls button.act{min-height:44px; font-size:14.5px; border-radius:10px;}
+  body.raw .sub-controls button{min-height:38px; font-size:13.5px;}
+  body.raw #hint{font-size:13px; color:#e0a49f;}
+
+  #history{
+    display:flex; gap:6px; margin-top:9px; overflow-x:auto; padding-bottom:2px;
+    scrollbar-width:none; min-height:30px; align-items:center;
+  }
+  #history::-webkit-scrollbar{display:none;}
+  .chip{
+    flex:0 0 auto; background:var(--panel); border:1px solid var(--line); border-radius:999px;
+    padding:4px 11px; font-size:13.5px; font-variant-numeric:tabular-nums;
+  }
+  .chip b{color:var(--accent);}
+  .chip.miss{opacity:.55;} .chip.miss b{color:var(--muted);}
+  #history .empty{color:var(--muted); font-size:13px;}
+
+  footer{text-align:center; color:var(--muted); font-size:11.5px; margin-top:6px; opacity:.75;}
+
+  /* ── 彈窗 ─────────────────────────────── */
+  .overlay{
+    position:fixed; inset:0; background:rgba(5,10,7,.72); z-index:50;
+    display:none; align-items:center; justify-content:center; padding:20px;
+    backdrop-filter:blur(3px);
+  }
+  .overlay.show{display:flex;}
+  .card{
+    background:#1e3529; border:1px solid var(--line); border-radius:22px;
+    padding:22px 20px; width:min(420px,100%); max-height:88dvh; overflow-y:auto;
+    box-shadow:0 24px 60px rgba(0,0,0,.6);
+  }
+  .card h2{margin:0 0 10px; font-size:21px;}
+  .card p{margin:8px 0; font-size:15px; line-height:1.65; color:#e7e2cf;}
+  .card ul{margin:6px 0 12px; padding-left:20px; font-size:14.5px; line-height:1.75; color:#e7e2cf;}
+  .card .vs{display:grid; grid-template-columns:1fr 1fr; gap:10px; margin:10px 0;}
+  .card .vs section{background:rgba(0,0,0,.25); border-radius:14px; padding:10px 12px;}
+  .card .vs h3{margin:0 0 6px; font-size:15.5px;}
+  .card .vs ul{padding-left:17px; font-size:13.5px; line-height:1.65;}
+  .card .row{display:flex; gap:10px; margin-top:16px;}
+  .card .row button{
+    flex:1; font:inherit; font-weight:800; font-size:16.5px; min-height:54px;
+    border-radius:15px; border:1px solid var(--line); background:var(--panel2); color:var(--ink); cursor:pointer;
+  }
+  .card .row button.primary{background:var(--accent); color:#241a05; border:0;}
+  .card .row button.danger{background:var(--red); color:#fff; border:0;}
+  #finalScore{font-size:56px; font-weight:900; text-align:center; color:var(--accent); line-height:1.1;}
+  #finalRank{text-align:center; font-size:19px; font-weight:700; margin:2px 0 6px;}
+  #finalDetail{text-align:center; color:var(--muted); font-size:14px;}
+
+  @media (orientation:landscape) and (max-height:520px){
+    body{padding-top:calc(4px + var(--safe-t));}
+    h1{font-size:18px;} .mode-btn{min-height:42px; padding:6px; font-size:15px;}
+    #modeDesc{display:none;} .stat .v{font-size:19px;} #hint{display:none;}
+    #throwBtn{min-height:50px; font-size:19px;} footer{display:none;}
+  }
+  @media (prefers-reduced-motion:reduce){ #popup.show{animation-duration:.01s;} }
+</style>
+</head>
+<body>
+<header>
+  <h1>🎯 射飛鏢<span class="en">DARTS</span></h1>
+  <div class="head-right">
+    <span id="best">最佳 <b id="bestVal">—</b></span>
+    <button class="icon-btn" id="soundBtn" aria-label="音效開關">🔊</button>
+    <button class="icon-btn" id="helpBtn" aria-label="玩法說明">？</button>
+  </div>
+</header>
+
+<div class="mode-switch" role="group" aria-label="版本切換">
+  <button class="mode-btn" id="modeSafe" aria-pressed="true">🛡️ 防呆版<small>瞄準後確認才射出</small></button>
+  <button class="mode-btn raw" id="modeRaw" aria-pressed="false">⚡ 沒防呆版<small>點哪射哪，誤觸算數</small></button>
+</div>
+<p id="modeDesc"></p>
+
+<div class="scorebar">
+  <div class="stat"><div class="k">總分</div><div class="v" id="score">0</div></div>
+  <div class="stat"><div class="k">剩餘飛鏢</div><div class="v" id="dartsLeft"></div></div>
+  <div class="stat"><div class="k">上一鏢</div><div class="v" id="lastHit">—</div></div>
+</div>
+
+<div id="resumeBar"><span id="resumeText"></span><button class="icon-btn" id="resumeClose" aria-label="關閉提示">✕</button></div>
+
+<div id="boardWrap">
+  <svg id="board" viewBox="-215 -215 430 430" role="img" aria-label="飛鏢靶"></svg>
+  <div id="popup" aria-hidden="true"></div>
+</div>
+
+<p id="hint"></p>
+<div class="controls" id="mainControls">
+  <button class="act" id="undoBtn">↩ 復原<br><small>上一鏢</small></button>
+  <button class="act" id="throwBtn" disabled>射出！</button>
+  <button class="act" id="centerBtn">◎ 回到<br><small>中心</small></button>
+</div>
+<div class="sub-controls">
+  <button id="restartBtn">🔄 重新開始</button>
+  <button id="switchHintBtn">🔀 切換版本</button>
+</div>
+
+<div id="history" aria-live="polite"><span class="empty">尚未射出任何飛鏢</span></div>
+<footer>每局 10 鏢 · 紅心 50 分 · 三倍環 T · 雙倍環 D · 最高 600 分</footer>
+<div class="sr-only" id="live" aria-live="polite" style="position:absolute;left:-9999px"></div>
+
+<!-- 確認彈窗（防呆版專用） -->
+<div class="overlay" id="confirmOverlay" role="alertdialog" aria-modal="true">
+  <div class="card">
+    <h2 id="confirmTitle">確定嗎？</h2>
+    <p id="confirmText"></p>
+    <div class="row">
+      <button id="confirmNo">取消</button>
+      <button id="confirmYes" class="danger">確定</button>
+    </div>
+  </div>
+</div>
+
+<!-- 結算彈窗 -->
+<div class="overlay" id="resultOverlay" role="dialog" aria-modal="true">
+  <div class="card">
+    <h2 style="text-align:center">🏁 本局結束</h2>
+    <div id="finalScore">0</div>
+    <div id="finalRank"></div>
+    <p id="finalDetail"></p>
+    <div class="row">
+      <button id="resultSwitch">換個版本玩</button>
+      <button id="resultAgain" class="primary">再來一局</button>
+    </div>
+  </div>
+</div>
+
+<!-- 說明彈窗 -->
+<div class="overlay" id="helpOverlay" role="dialog" aria-modal="true">
+  <div class="card">
+    <h2>🎯 玩法說明</h2>
+    <p>每局 <b>10 鏢</b>，總分越高越好。外圈數字是分數：<b>D</b> 雙倍環、<b>T</b> 三倍環、外紅心 25 分、內紅心 50 分，射出靶外 0 分。最高 600 分（10 支 T20）。</p>
+    <div class="vs">
+      <section>
+        <h3>🛡️ 防呆版</h3>
+        <ul>
+          <li>在靶上<b>拖曳瞄準</b>，放開手指<b>不會</b>射出</li>
+          <li>瞄準後才亮起「射出！」，要按下去才算</li>
+          <li>準星會微微晃動，抓準時機按</li>
+          <li>可<b>復原</b>上一鏢</li>
+          <li>重新開始／切換版本前會先確認</li>
+          <li>自動存檔，關掉頁面也能接著玩</li>
+        </ul>
+      </section>
+      <section>
+        <h3>⚡ 沒防呆版</h3>
+        <ul>
+          <li><b>點哪射哪</b>，碰到靶就射出</li>
+          <li>沒有確認、沒有復原</li>
+          <li>手抖誤差較大，誤觸也算數</li>
+          <li>重新開始／切換版本立即執行</li>
+          <li>不自動存檔，重新整理就沒了</li>
+        </ul>
+      </section>
+    </div>
+    <p>兩個版本可以隨時切換，切換時目前的比分與剩餘飛鏢會保留。</p>
+    <div class="row"><button id="helpClose" class="primary">知道了，開始玩</button></div>
+  </div>
+</div>
+
+<script>
+"use strict";
+/* ═══════════ 射飛鏢 Darts — 防呆版 × 沒防呆版 ═══════════
+   單一檔案、零依賴，手機瀏覽器直接玩，也可部署到 GitHub Pages。
+   防呆版：拖曳瞄準 → 按「射出！」確認、可復原、重要操作先確認、自動存檔。
+   沒防呆版：點哪射哪、無確認無復原、不存檔，誤觸算數。            */
+
+const ORDER = [20,1,18,4,13,6,10,15,2,17,3,19,7,16,8,11,14,9,12,5]; // 標準鏢靶順序（20 在正上方，順時針）
+const R = { bullIn:14, bullOut:32, tripleIn:92, tripleOut:104, doubleIn:158, doubleOut:170, number:192 };
+const TOTAL_DARTS = 10;
+const LS = { mode:"darts.mode", best:"darts.best", save:"darts.save", muted:"darts.muted", seen:"darts.seenHelp" };
+
+const $ = id => document.getElementById(id);
+const board = $("board");
+const SVGNS = "http://www.w3.org/2000/svg";
+function el(tag, attrs, parent){
+  const n = document.createElementNS(SVGNS, tag);
+  for (const k in attrs) n.setAttribute(k, attrs[k]);
+  if (parent) parent.appendChild(n);
+  return n;
+}
+const rad = deg => deg * Math.PI / 180;
+function polar(r, deg){ return [r * Math.sin(rad(deg)), -r * Math.cos(rad(deg))]; } // 0° = 正上方，順時針
+
+/* ── 計分 ─────────────────────────────── */
+function scoreAt(x, y){
+  const r = Math.hypot(x, y);
+  if (r <= R.bullIn)  return { score:50, label:"紅心", short:"BULL" };
+  if (r <= R.bullOut) return { score:25, label:"外紅心", short:"25" };
+  if (r >  R.doubleOut) return { score:0, label:"脫靶", short:"MISS" };
+  let deg = Math.atan2(x, -y) * 180 / Math.PI;      // 正上方 0°，順時針
+  if (deg < 0) deg += 360;
+  const base = ORDER[Math.floor(((deg + 9) % 360) / 18)];
+  if (r >= R.tripleIn && r <= R.tripleOut) return { score:base*3, label:"三倍 "+base, short:"T"+base };
+  if (r >= R.doubleIn)                     return { score:base*2, label:"雙倍 "+base, short:"D"+base };
+  return { score:base, label:String(base), short:String(base) };
+}
+
+/* ── 畫鏢靶 ─────────────────────────────── */
+function sector(r1, r2, a1, a2, fill){
+  const [x1,y1] = polar(r2,a1), [x2,y2] = polar(r2,a2);
+  const [x3,y3] = polar(r1,a2), [x4,y4] = polar(r1,a1);
+  el("path", { d:`M${x1} ${y1} A${r2} ${r2} 0 0 1 ${x2} ${y2} L${x3} ${y3} A${r1} ${r1} 0 0 0 ${x4} ${y4} Z`,
+               fill, stroke:"#cfc9b8", "stroke-width":1 }, board);
+}
+(function drawBoard(){
+  el("circle", { cx:0, cy:0, r:212, fill:"#101010" }, board);
+  el("circle", { cx:0, cy:0, r:212, fill:"none", stroke:"#3a3a3a", "stroke-width":2 }, board);
+  for (let i = 0; i < 20; i++){
+    const a1 = i*18 - 9, a2 = i*18 + 9;
+    const dark = i % 2 === 0;
+    const single = dark ? "#1b1b1b" : "#e8dcc0";
+    const ring   = dark ? "#c0392b" : "#1e8449";
+    sector(R.bullOut, R.tripleIn,  a1, a2, single);
+    sector(R.tripleIn, R.tripleOut, a1, a2, ring);
+    sector(R.tripleOut, R.doubleIn, a1, a2, single);
+    sector(R.doubleIn, R.doubleOut, a1, a2, ring);
+    const [nx, ny] = polar(R.number, i*18);
+    const t = el("text", { x:nx, y:ny, "text-anchor":"middle", "dominant-baseline":"central",
+      fill:"#f5eedd", "font-size":21, "font-weight":700,
+      "font-family":"system-ui,sans-serif" }, board);
+    t.textContent = ORDER[i];
+  }
+  el("circle", { cx:0, cy:0, r:R.bullOut, fill:"#1e8449", stroke:"#cfc9b8", "stroke-width":1 }, board);
+  el("circle", { cx:0, cy:0, r:R.bullIn,  fill:"#c0392b", stroke:"#cfc9b8", "stroke-width":1 }, board);
+})();
+const dartLayer = el("g", {}, board);
+const fxLayer   = el("g", {}, board);
+
+/* 準星（防呆版） */
+const cross = el("g", { style:"pointer-events:none" }, board);
+el("circle", { cx:0, cy:0, r:17, fill:"none", stroke:"#e8b64c", "stroke-width":2.5 }, cross);
+el("circle", { cx:0, cy:0, r:2.6, fill:"#e8b64c" }, cross);
+[[0,-26,0,-11],[0,11,0,26],[-26,0,-11,0],[11,0,26,0]].forEach(([x1,y1,x2,y2]) =>
+  el("line", { x1, y1, x2, y2, stroke:"#e8b64c", "stroke-width":2.5, "stroke-linecap":"round" }, cross));
+
+/* ── 狀態 ─────────────────────────────── */
+let mode = localStorage.getItem(LS.mode) === "raw" ? "raw" : "safe"; // 預設防呆版
+let throws = [];            // {x,y,score,label,short}
+let aim = { x:0, y:-40 };   // 瞄準點（不含晃動）
+let armed = false;          // 防呆版：拖曳瞄準後才可射出
+let flying = false;         // 飛鏢動畫中
+let cooldownUntil = 0;
+let muted = localStorage.getItem(LS.muted) === "1";
+let best = Number(localStorage.getItem(LS.best) || 0) || 0;
+
+const totalScore = () => throws.reduce((s,t) => s + t.score, 0);
+const gameOver = () => throws.length >= TOTAL_DARTS;
+const sway = t => ({ x: 15*Math.sin(t/430) + 7*Math.sin(t/173),
+                     y: 13*Math.cos(t/521) + 7*Math.cos(t/211) });
+function gauss(sigma){ // 近似常態誤差
+  let s = 0; for (let i=0;i<4;i++) s += Math.random();
+  return (s - 2) / 2 * sigma * 1.7;
+}
+
+/* ── 音效 / 震動 ─────────────────────────────── */
+let audioCtx = null;
+function beep(freq, dur, type, gain){
+  if (muted) return;
+  try{
+    audioCtx = audioCtx || new (window.AudioContext || window.webkitAudioContext)();
+    const o = audioCtx.createOscillator(), g = audioCtx.createGain();
+    o.type = type || "sine"; o.frequency.value = freq;
+    g.gain.setValueAtTime(gain || .15, audioCtx.currentTime);
+    g.gain.exponentialRampToValueAtTime(.001, audioCtx.currentTime + dur);
+    o.connect(g).connect(audioCtx.destination); o.start(); o.stop(audioCtx.currentTime + dur);
+  }catch(e){ /* 音效失敗不影響遊戲 */ }
+}
+function hitFeedback(score){
+  if (navigator.vibrate) navigator.vibrate(score >= 50 ? [40,40,80] : score === 0 ? 90 : 35);
+  if (score >= 50){ beep(880,.16); setTimeout(()=>beep(1318,.22),110); }
+  else if (score === 0) beep(140,.2,"triangle",.18);
+  else beep(196,.12,"triangle",.2);
+}
+
+/* ── 畫面更新 ─────────────────────────────── */
+function render(){
+  document.body.classList.toggle("raw", mode === "raw");
+  $("modeSafe").setAttribute("aria-pressed", mode === "safe");
+  $("modeRaw").setAttribute("aria-pressed", mode === "raw");
+  $("modeDesc").innerHTML = mode === "safe"
+    ? "<b>🛡️ 防呆版</b>：拖曳瞄準、按鈕確認、可復原、自動存檔"
+    : "<b>⚡ 沒防呆版</b>：點哪射哪、無確認無復原、誤觸算數";
+  $("score").textContent = totalScore();
+  $("bestVal").textContent = best || "—";
+  const left = TOTAL_DARTS - throws.length;
+  $("dartsLeft").textContent = "🎯".repeat(left) || "—";
+  $("lastHit").textContent = throws.length ? throws[throws.length-1].short : "—";
+  $("soundBtn").textContent = muted ? "🔇" : "🔊";
+
+  const safe = mode === "safe";
+  $("mainControls").style.display = safe ? "flex" : "none";
+  $("hint").innerHTML = gameOver()
+    ? "本局結束！"
+    : safe
+      ? (armed ? "準星會晃動，抓準時機按 <b>射出！</b>" : "在鏢靶上<b>拖曳瞄準</b>，放開不會射出")
+      : "⚡ 直接<b>點鏢靶</b>就射出，沒有第二次機會";
+  $("throwBtn").disabled = !safe || !armed || flying || gameOver() || Date.now() < cooldownUntil;
+  $("undoBtn").disabled = !safe || flying || throws.length === 0;
+  cross.style.display = safe && !gameOver() ? "" : "none";
+
+  const hist = $("history");
+  hist.innerHTML = throws.length
+    ? throws.map((t,i) =>
+        `<span class="chip${t.score===0?" miss":""}">${i+1}. ${t.short} <b>+${t.score}</b></span>`).join("")
+    : '<span class="empty">尚未射出任何飛鏢</span>';
+  hist.scrollLeft = hist.scrollWidth;
+}
+
+function drawDarts(){
+  dartLayer.innerHTML = "";
+  throws.forEach((t, i) => {
+    const last = i === throws.length - 1;
+    el("circle", { cx:t.x, cy:t.y, r:last?7:5.5, fill:"rgba(0,0,0,.35)" }, dartLayer);
+    el("circle", { cx:t.x, cy:t.y, r:last?5:4, fill:last?"#ffd75e":"#f5eedd",
+                   stroke:"#222", "stroke-width":1.4 }, dartLayer);
+    const label = el("text", { x:t.x+9, y:t.y-9, "font-size":13, "font-weight":800,
+      fill:"#fff", stroke:"rgba(0,0,0,.7)", "stroke-width":3, "paint-order":"stroke",
+      "font-family":"system-ui,sans-serif" }, dartLayer);
+    label.textContent = i + 1;
+  });
+}
+
+function saveGame(){
+  if (mode !== "safe") return;                       // 沒防呆版不存檔
+  if (throws.length && !gameOver())
+    localStorage.setItem(LS.save, JSON.stringify({ throws }));
+  else localStorage.removeItem(LS.save);
+}
+
+/* ── 射出 ─────────────────────────────── */
+function throwDart(tx, ty){
+  if (flying || gameOver()) return;
+  flying = true; armed = false; render();
+
+  const dart = el("text", { x:tx, y:ty, "text-anchor":"middle", "dominant-baseline":"central",
+    "font-size":64, style:"pointer-events:none" }, fxLayer);
+  dart.textContent = "🎯";
+  const dur = mode === "safe" ? 340 : 170, t0 = performance.now();
+  (function anim(now){
+    const p = Math.min(1, (now - t0) / dur), e = 1 - Math.pow(1 - p, 3);
+    const s = 2.6 - 1.9 * e;
+    dart.setAttribute("transform",
+      `translate(${tx + (1-e)*70} ${ty + (1-e)*120}) scale(${s}) rotate(${-38*(1-e)})`);
+    dart.setAttribute("opacity", .35 + .65 * e);
+    if (p < 1) requestAnimationFrame(anim);
+    else { dart.remove(); land(tx, ty); }
+  })(t0);
+}
+
+function land(x, y){
+  const hit = scoreAt(x, y);
+  throws.push({ x, y, ...hit });
+  flying = false;
+  if (mode === "safe"){ cooldownUntil = Date.now() + 550;   // 防呆：射出後短暫鎖定
+    setTimeout(render, 580); }                               // 鎖定結束後重新亮起按鈕
+  drawDarts(); render(); saveGame(); hitFeedback(hit.score);
+
+  const pop = $("popup");
+  pop.textContent = hit.score ? `+${hit.score} ${hit.short}` : "脫靶 0";
+  pop.style.color = hit.score >= 50 ? "#ffd75e" : hit.score === 0 ? "#e0a49f" : "var(--accent)";
+  pop.classList.remove("show"); void pop.offsetWidth; pop.classList.add("show");
+  $("live").textContent = `第 ${throws.length} 鏢：${hit.label}，${hit.score} 分，總分 ${totalScore()}`;
+
+  if (gameOver()) setTimeout(showResult, mode === "safe" ? 900 : 450);
+}
+
+function rankOf(s){
+  if (s >= 450) return "👑 神射手！職業等級";
+  if (s >= 350) return "🔥 準到嚇人";
+  if (s >= 250) return "🎯 相當厲害";
+  if (s >= 150) return "👍 手感不錯";
+  if (s >= 80)  return "🍺 酒吧水準";
+  return "🙈 靶還活著，再接再厲";
+}
+function showResult(){
+  const s = totalScore(), isBest = s > best;
+  if (isBest){ best = s; localStorage.setItem(LS.best, String(best)); }
+  localStorage.removeItem(LS.save);
+  $("finalScore").textContent = s;
+  $("finalRank").textContent = rankOf(s);
+  $("finalDetail").textContent =
+    `${mode === "safe" ? "🛡️ 防呆版" : "⚡ 沒防呆版"} · 最高單鏢 ${Math.max(...throws.map(t=>t.score))} 分` +
+    (isBest ? " · 🎉 新紀錄！" : ` · 最佳紀錄 ${best} 分`);
+  $("resultOverlay").classList.add("show");
+  render();
+}
+
+function newGame(){
+  throws = []; armed = false; aim = { x:0, y:-40 };
+  localStorage.removeItem(LS.save);
+  $("resultOverlay").classList.remove("show");
+  drawDarts(); render();
+}
+
+/* ── 確認彈窗（防呆版） ─────────────────────────────── */
+let confirmResolve = null;
+function askConfirm(title, text, yesLabel){
+  $("confirmTitle").textContent = title;
+  $("confirmText").textContent = text;
+  $("confirmYes").textContent = yesLabel || "確定";
+  $("confirmOverlay").classList.add("show");
+  return new Promise(res => confirmResolve = res);
+}
+function closeConfirm(v){
+  $("confirmOverlay").classList.remove("show");
+  if (confirmResolve) confirmResolve(v);
+  confirmResolve = null;
+}
+$("confirmYes").addEventListener("click", () => closeConfirm(true));
+$("confirmNo").addEventListener("click", () => closeConfirm(false));
+</script>
+<script>
+"use strict";
+/* ── 輸入：兩種版本的差別就在這裡 ─────────────────────────────── */
+function boardPoint(evt){
+  const r = board.getBoundingClientRect();
+  const scale = Math.min(r.width, r.height) / 430;      // SVG 等比縮放（letterbox）校正
+  const ox = r.left + (r.width  - 430 * scale) / 2;
+  const oy = r.top  + (r.height - 430 * scale) / 2;
+  return { x:(evt.clientX - ox) / scale - 215,
+           y:(evt.clientY - oy) / scale - 215 };
+}
+let drag = null;
+
+board.addEventListener("pointerdown", evt => {
+  evt.preventDefault();
+  if (gameOver()) return;
+  if (mode === "raw"){
+    /* ⚡ 沒防呆：碰到就射，誤觸算數，手抖誤差也比較大 */
+    if (flying) return;
+    const p = boardPoint(evt);
+    throwDart(p.x + gauss(11), p.y + gauss(11));
+    return;
+  }
+  /* 🛡️ 防呆：只是開始瞄準，絕不射出 */
+  if (flying) return;
+  try{ board.setPointerCapture(evt.pointerId); }catch(e){}
+  drag = { id:evt.pointerId, start:boardPoint(evt), aim0:{...aim} };
+});
+board.addEventListener("pointermove", evt => {
+  if (mode !== "safe" || !drag || evt.pointerId !== drag.id) return;
+  const p = boardPoint(evt);
+  let x = drag.aim0.x + (p.x - drag.start.x) * 1.15;
+  let y = drag.aim0.y + (p.y - drag.start.y) * 1.15;
+  const r = Math.hypot(x, y), max = 205;
+  if (r > max){ x *= max / r; y *= max / r; }
+  aim = { x, y };
+  if (!armed && Math.hypot(p.x - drag.start.x, p.y - drag.start.y) > 4){
+    armed = true; render();               // 拖曳過才解鎖「射出！」
+  }
+});
+const endDrag = evt => { if (drag && evt.pointerId === drag.id) drag = null; };
+board.addEventListener("pointerup", endDrag);
+board.addEventListener("pointercancel", endDrag);
+board.addEventListener("contextmenu", e => e.preventDefault());
+
+/* 準星晃動動畫（防呆版） */
+(function crossLoop(now){
+  if (mode === "safe" && !gameOver()){
+    const s = sway(now || 0);
+    cross.setAttribute("transform", `translate(${aim.x + s.x} ${aim.y + s.y})`);
+    cross.setAttribute("opacity", armed ? 1 : .45);
+  }
+  requestAnimationFrame(crossLoop);
+})(0);
+
+/* 防呆版射出按鈕：唯一的射出途徑 */
+$("throwBtn").addEventListener("click", () => {
+  if (mode !== "safe" || !armed || flying || gameOver()) return;
+  if (Date.now() < cooldownUntil) return;                    // 防連點
+  const s = sway(performance.now());
+  throwDart(aim.x + s.x + gauss(3.5), aim.y + s.y + gauss(3.5));
+});
+$("centerBtn").addEventListener("click", () => { aim = { x:0, y:0 }; armed = true; render(); });
+$("undoBtn").addEventListener("click", () => {               // 只有防呆版有復原
+  if (mode !== "safe" || flying || !throws.length) return;
+  throws.pop(); armed = false;
+  $("resultOverlay").classList.remove("show");
+  drawDarts(); render(); saveGame();
+});
+
+/* ── 版本切換 ─────────────────────────────── */
+async function setMode(next){
+  if (next === mode || flying) return;
+  if (mode === "safe" && throws.length && !gameOver()){
+    /* 🛡️ 從防呆版切走前先確認（切到沒防呆就沒有復原了） */
+    const ok = await askConfirm("切換到沒防呆版？",
+      `目前 ${throws.length} 鏢、${totalScore()} 分會保留，但切過去之後點哪射哪、不能復原，誤觸也算數。`,
+      "切換");
+    if (!ok) return;
+  }
+  /* ⚡ 從沒防呆切走：不問，立即執行 */
+  mode = next;
+  localStorage.setItem(LS.mode, mode);
+  armed = false;
+  if (mode === "raw") localStorage.removeItem(LS.save);      // 沒防呆不存檔
+  else saveGame();
+  render();
+}
+$("modeSafe").addEventListener("click", () => setMode("safe"));
+$("modeRaw").addEventListener("click", () => setMode("raw"));
+$("switchHintBtn").addEventListener("click", () => setMode(mode === "safe" ? "raw" : "safe"));
+
+/* ── 重新開始 ─────────────────────────────── */
+$("restartBtn").addEventListener("click", async () => {
+  if (mode === "safe" && throws.length && !gameOver()){
+    const ok = await askConfirm("重新開始？",
+      `目前 ${throws.length} 鏢、${totalScore()} 分將被清除，無法復原。`, "清除重來");
+    if (!ok) return;
+  }
+  newGame();                                                 // ⚡ 沒防呆：按下去就沒了
+});
+
+/* ── 其他按鈕 ─────────────────────────────── */
+$("soundBtn").addEventListener("click", () => {
+  muted = !muted; localStorage.setItem(LS.muted, muted ? "1" : "0"); render();
+});
+$("helpBtn").addEventListener("click", () => $("helpOverlay").classList.add("show"));
+$("helpClose").addEventListener("click", () => {
+  $("helpOverlay").classList.remove("show");
+  localStorage.setItem(LS.seen, "1");
+});
+$("resultAgain").addEventListener("click", newGame);
+$("resultSwitch").addEventListener("click", async () => {
+  $("resultOverlay").classList.remove("show");
+  await setMode(mode === "safe" ? "raw" : "safe");
+  newGame();
+});
+$("resumeClose").addEventListener("click", () => $("resumeBar").classList.remove("show"));
+
+/* 防呆：避免雙擊縮放與頁面捲動干擾 */
+let lastTouchEnd = 0;
+document.addEventListener("touchend", e => {
+  const now = Date.now();
+  if (now - lastTouchEnd <= 300) e.preventDefault();
+  lastTouchEnd = now;
+}, { passive:false });
+document.addEventListener("gesturestart", e => e.preventDefault());
+
+/* ── 初始化 ─────────────────────────────── */
+(function init(){
+  if (mode === "safe"){
+    try{
+      const saved = JSON.parse(localStorage.getItem(LS.save) || "null");
+      if (saved && Array.isArray(saved.throws) && saved.throws.length &&
+          saved.throws.length < TOTAL_DARTS){
+        throws = saved.throws;
+        $("resumeText").textContent =
+          `🛡️ 已恢復上次的進度：${throws.length} 鏢、${totalScore()} 分`;
+        $("resumeBar").classList.add("show");
+      }
+    }catch(e){ localStorage.removeItem(LS.save); }
+  }
+  drawDarts(); render();
+  if (!localStorage.getItem(LS.seen)) $("helpOverlay").classList.add("show");
+})();
+
+/* 供自動測試使用（不影響遊戲） */
+window.__darts = { scoreAt, ORDER, R, TOTAL_DARTS,
+  state:() => ({ mode, throws:throws.length, score:totalScore(), armed }) };
+</script>
+</body>
+</html>
