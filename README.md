@@ -2,7 +2,7 @@
 
 手機瀏覽器直接玩的射飛鏢遊戲，兩個版本可即時切換：
 
-**▶ 線上玩：https://kavalan-whisky.github.io/darts/**
+**▶ 線上玩：https://whiskyboss.github.io/darts/**
 
 ## 兩個版本
 
